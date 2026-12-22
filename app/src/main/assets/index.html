@@ -1,0 +1,1205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>BINGO LAN Multiplayer</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  html, body {
+    min-height: 100%;
+    background: radial-gradient(circle at 50% 0%, #1e293b 0%, #0b1120 75%);
+    color: #f8fafc;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  }
+
+  /* LOBBY */
+  #lobby {
+    position: fixed; inset: 0; z-index: 30;
+    background: radial-gradient(circle at 50% 25%, #1e3a5f 0%, #090e1a 100%);
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+  }
+  .card {
+    width: 100%; max-width: 420px; background: rgba(15, 23, 42, 0.95);
+    border: 2px solid #f59e0b; border-radius: 18px; padding: 26px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75); text-align: center;
+  }
+  .card h1 {
+    font-size: 40px; letter-spacing: 6px; color: #fbbf24;
+    text-shadow: 0 3px 16px rgba(251, 191, 36, 0.45);
+  }
+  .card p.sub { font-size: 13px; color: #94a3b8; margin: 6px 0 20px; }
+  .card input {
+    width: 100%; padding: 13px 14px; border-radius: 10px; border: 1.5px solid #475569;
+    background: #1e293b; color: #fff; font-size: 16px; margin-bottom: 16px; outline: none;
+  }
+  .card input:focus { border-color: #fbbf24; }
+  .colors { display: flex; justify-content: center; gap: 10px; margin-bottom: 20px; }
+  .swatch {
+    width: 34px; height: 34px; border-radius: 50%; cursor: pointer;
+    border: 3px solid transparent; transition: transform 0.15s;
+  }
+  .swatch.active { border-color: #fff; transform: scale(1.18); }
+  .btn-primary {
+    width: 100%; padding: 14px; border: none; border-radius: 12px;
+    background: linear-gradient(135deg, #f59e0b, #ea580c); color: #fff;
+    font-size: 17px; font-weight: 800; letter-spacing: 1px; cursor: pointer;
+    box-shadow: 0 8px 22px rgba(234, 88, 12, 0.4);
+  }
+  .btn-primary:active { transform: scale(0.98); }
+
+  /* MAIN GAME CONTAINER */
+  #game-wrap {
+    display: none;
+    max-width: 560px;
+    margin: 0 auto;
+    padding: 14px 14px 28px;
+  }
+
+  /* B-I-N-G-O HEADER LETTERS */
+  .bingo-letters {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .b-letter {
+    position: relative;
+    height: 56px;
+    display: flex; align-items: center; justify-content: center;
+    background: #1e293b;
+    border: 2px solid #334155;
+    border-radius: 12px;
+    font-size: 30px; font-weight: 900; color: #e2e8f0;
+    overflow: hidden;
+    transition: transform 0.25s, background 0.25s, border-color 0.25s;
+  }
+  .b-letter.crossed {
+    background: linear-gradient(135deg, #7c2d12, #991b1b);
+    border-color: #fbbf24;
+    color: #fde68a;
+    transform: scale(1.06);
+    box-shadow: 0 0 18px rgba(251, 191, 36, 0.45);
+  }
+  .b-letter.crossed::before,
+  .b-letter.crossed::after {
+    content: "";
+    position: absolute;
+    width: 120%;
+    height: 5px;
+    background: #fbbf24;
+    border-radius: 4px;
+    box-shadow: 0 0 8px rgba(251, 191, 36, 0.8);
+    animation: slashIn 0.28s ease-out forwards;
+  }
+  .b-letter.crossed::before { transform: rotate(-32deg); }
+  .b-letter.crossed::after { transform: rotate(32deg); }
+  @keyframes slashIn {
+    from { width: 0; opacity: 0; }
+    to { width: 120%; opacity: 1; }
+  }
+
+  /* PLAYERS BAR */
+  #players-bar {
+    display: flex; flex-wrap: wrap; gap: 6px; justify-content: center;
+    margin-bottom: 10px;
+  }
+  .p-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(30, 41, 59, 0.9);
+    border: 1.5px solid #334155;
+    border-radius: 999px;
+    padding: 5px 11px;
+    font-size: 12px; font-weight: 700;
+  }
+  .p-pill.turn {
+    border-color: #fbbf24;
+    background: rgba(245, 158, 11, 0.2);
+    box-shadow: 0 0 12px rgba(251, 191, 36, 0.35);
+  }
+  .p-pill.ready-ok { border-color: #22c55e; }
+  .p-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+  .p-tag {
+    font-size: 10px; padding: 2px 6px; border-radius: 999px;
+    background: #0f172a; color: #cbd5e1;
+  }
+  .p-tag.ready { background: #14532d; color: #86efac; }
+  .p-tag.turn-badge { background: #b45309; color: #fef3c7; }
+
+  /* STATUS BANNER */
+  #status-banner {
+    background: rgba(15, 23, 42, 0.9);
+    border: 1.5px solid #334155;
+    border-radius: 12px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    text-align: center;
+    font-size: 14px; font-weight: 700; color: #e2e8f0;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    flex-wrap: wrap;
+  }
+  #status-banner.my-turn {
+    border-color: #22c55e;
+    background: rgba(20, 83, 45, 0.45);
+    color: #bbf7d0;
+    animation: pulseBorder 1.4s infinite;
+  }
+  @keyframes pulseBorder {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.45); }
+    50% { box-shadow: 0 0 16px 2px rgba(34, 197, 94, 0.6); }
+  }
+  #last-called-badge {
+    display: none;
+    background: #f59e0b; color: #0f172a;
+    padding: 4px 10px; border-radius: 8px;
+    font-size: 12px; font-weight: 900;
+  }
+
+  /* 5x5 / 6x6 GRID WRAPPER + SVG LINE SLASHES */
+  #grid-wrap {
+    position: relative;
+    margin-bottom: 14px;
+  }
+  #bingo-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+    background: rgba(15, 23, 42, 0.85);
+    padding: 10px;
+    border-radius: 16px;
+    border: 2px solid #334155;
+  }
+  #bingo-grid.grid-6 {
+    grid-template-columns: repeat(6, 1fr);
+    gap: 6px;
+    padding: 8px;
+  }
+  #line-overlay {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 5;
+  }
+  .slash-glow {
+    stroke: #fbbf24;
+    stroke-linecap: round;
+    opacity: 0.45;
+  }
+  .slash-core {
+    stroke: #fef08a;
+    stroke-linecap: round;
+    opacity: 0.96;
+  }
+  .slash-anim {
+    stroke-dasharray: 1000;
+    stroke-dashoffset: 1000;
+    animation: drawSlash 0.45s ease-out forwards;
+  }
+  @keyframes drawSlash {
+    to { stroke-dashoffset: 0; }
+  }
+  .cell {
+    aspect-ratio: 1 / 1;
+    display: flex; align-items: center; justify-content: center;
+    background: #1e293b;
+    border: 2px solid #475569;
+    border-radius: 12px;
+    font-size: 24px; font-weight: 900; color: #f8fafc;
+    cursor: pointer;
+    position: relative;
+    transition: transform 0.12s, background 0.2s, border-color 0.2s;
+  }
+  #bingo-grid.grid-6 .cell {
+    border-radius: 9px;
+    font-size: 19px;
+  }
+  .cell.empty {
+    background: #0f172a;
+    border-style: dashed;
+    border-color: #475569;
+    color: #475569;
+    font-size: 18px;
+  }
+  .cell.empty:hover { border-color: #fbbf24; background: #1e293b; }
+  .cell.filled-setup { background: #1e3a5f; border-color: #38bdf8; }
+  .cell.clickable:hover {
+    transform: scale(1.06);
+    border-color: #22c55e;
+    background: #1e3a5f;
+  }
+  .cell.marked {
+    background: linear-gradient(135deg, #2563eb, #1d4ed8);
+    border-color: #93c5fd;
+    color: #ffffff;
+    cursor: default;
+  }
+  .cell.marked::after {
+    content: "";
+    position: absolute;
+    width: 72%; height: 4px;
+    background: rgba(255, 255, 255, 0.85);
+    transform: rotate(-35deg);
+    border-radius: 4px;
+  }
+  .cell.in-line {
+    background: linear-gradient(135deg, #d97706, #ea580c);
+    border-color: #fde047;
+    box-shadow: 0 0 14px rgba(251, 191, 36, 0.45);
+  }
+  .cell.in-line::after {
+    opacity: 0.25;
+  }
+  .cell.just-called {
+    animation: popHit 0.45s ease-out;
+  }
+  @keyframes popHit {
+    0% { transform: scale(1.25); }
+    100% { transform: scale(1); }
+  }
+
+  /* SCOREBOARD PANEL */
+  #scoreboard-panel {
+    display: none;
+    background: rgba(15, 23, 42, 0.88);
+    border: 1.5px solid #334155;
+    border-radius: 12px;
+    padding: 8px 12px;
+    margin-bottom: 10px;
+  }
+  .sb-header {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 11px; font-weight: 800; letter-spacing: 1px;
+    color: #fbbf24; margin-bottom: 6px;
+  }
+  .sb-list {
+    display: flex; flex-wrap: wrap; gap: 6px;
+  }
+  .sb-row {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: #1e293b; border: 1px solid #334155;
+    border-radius: 8px; padding: 4px 9px;
+    font-size: 12px; font-weight: 700; color: #f8fafc;
+  }
+  .sb-row.leader {
+    border-color: #fbbf24;
+    background: rgba(245, 158, 11, 0.14);
+  }
+  .sb-wins { color: #fbbf24; font-weight: 900; }
+  .sb-streak {
+    font-size: 10px; background: #9a3412; color: #ffedd5;
+    padding: 1px 5px; border-radius: 999px;
+  }
+
+  /* GRID SIZE TOGGLE */
+  .mode-toggle {
+    display: flex; gap: 6px; margin-bottom: 10px;
+    background: #0f172a; padding: 4px; border-radius: 10px;
+    border: 1px solid #334155;
+  }
+  .mode-btn {
+    flex: 1; padding: 8px 10px; border: none; border-radius: 7px;
+    background: transparent; color: #94a3b8;
+    font-size: 12px; font-weight: 800; cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  .mode-btn.active {
+    background: linear-gradient(135deg, #f59e0b, #ea580c);
+    color: #fff;
+    box-shadow: 0 2px 10px rgba(234, 88, 12, 0.35);
+  }
+
+  /* SETUP NUMBER POOL (1-25 BELOW GRID) */
+  #setup-panel {
+    background: rgba(15, 23, 42, 0.9);
+    border: 1.5px solid #334155;
+    border-radius: 14px;
+    padding: 12px;
+  }
+  .pool-header {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 10px; font-size: 13px; color: #cbd5e1; font-weight: 700;
+  }
+  #number-pool {
+    display: grid;
+    grid-template-columns: repeat(9, 1fr);
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  #number-pool.pool-6 {
+    grid-template-columns: repeat(9, 1fr);
+  }
+  @media (max-width: 480px) {
+    #number-pool { grid-template-columns: repeat(5, 1fr); }
+    #number-pool.pool-6 { grid-template-columns: repeat(6, 1fr); }
+    .cell { font-size: 20px; }
+    #bingo-grid.grid-6 .cell { font-size: 16px; }
+    .b-letter { height: 48px; font-size: 25px; }
+    .bingo-letters.letters-6 .b-letter { height: 44px; font-size: 21px; }
+  }
+  .pool-num {
+    padding: 9px 0;
+    border-radius: 8px;
+    border: 1.5px solid #475569;
+    background: #1e293b;
+    color: #f8fafc;
+    font-size: 14px; font-weight: 800;
+    cursor: pointer;
+    text-align: center;
+    transition: transform 0.1s, background 0.15s;
+  }
+  .pool-num.selected {
+    background: #f59e0b;
+    border-color: #fef08a;
+    color: #0f172a;
+    transform: scale(1.08);
+    box-shadow: 0 0 10px rgba(245, 158, 11, 0.6);
+  }
+  .pool-num.used {
+    background: #0f172a;
+    border-color: #1e293b;
+    color: #475569;
+    text-decoration: line-through;
+    cursor: default;
+  }
+
+  .setup-actions {
+    display: flex; gap: 8px; flex-wrap: wrap;
+  }
+  .btn-sec {
+    flex: 1; min-width: 100px; padding: 11px 10px; border-radius: 10px;
+    border: 1.5px solid #475569; background: #1e293b; color: #e2e8f0;
+    font-size: 13px; font-weight: 800; cursor: pointer;
+  }
+  .btn-sec:hover { border-color: #94a3b8; }
+  .btn-ready {
+    flex: 2; min-width: 140px; padding: 11px 14px; border-radius: 10px;
+    border: none; background: linear-gradient(135deg, #22c55e, #16a34a);
+    color: #fff; font-size: 15px; font-weight: 900; letter-spacing: 1px;
+    cursor: pointer;
+  }
+  .btn-ready:disabled {
+    background: #334155; color: #64748b; cursor: not-allowed;
+  }
+  .btn-ready.is-ready {
+    background: linear-gradient(135deg, #ef4444, #b91c1c);
+  }
+
+  /* CALLED HISTORY (SHOWN DURING PLAY) */
+  #history-panel {
+    display: none;
+    background: rgba(15, 23, 42, 0.9);
+    border: 1.5px solid #334155;
+    border-radius: 14px;
+    padding: 12px;
+  }
+  #history-panel h4 {
+    font-size: 12px; letter-spacing: 1px; color: #94a3b8; margin-bottom: 8px;
+  }
+  #called-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .c-chip {
+    min-width: 32px; padding: 5px 8px; border-radius: 8px;
+    background: #1e293b; border: 1px solid #475569;
+    font-size: 13px; font-weight: 800; text-align: center;
+  }
+  .c-chip.latest { background: #f59e0b; color: #0f172a; border-color: #fef08a; }
+
+  /* EVERYONE READY POPUP BANNER */
+  #all-ready-toast {
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0.8);
+    z-index: 40; pointer-events: none; opacity: 0;
+    background: linear-gradient(135deg, #16a34a, #059669);
+    border: 3px solid #bbf7d0; border-radius: 18px;
+    padding: 20px 34px; text-align: center;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+    transition: opacity 0.25s, transform 0.25s;
+  }
+  #all-ready-toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  #all-ready-toast h2 { font-size: 26px; font-weight: 900; color: #fff; }
+  #all-ready-toast p { font-size: 14px; color: #dcfce7; margin-top: 4px; font-weight: 700; }
+
+  /* WINNER ANIMATION OVERLAY + CONFETTI */
+  #confetti-canvas {
+    position: fixed; inset: 0; width: 100vw; height: 100vh;
+    pointer-events: none; z-index: 45; display: none;
+  }
+  #winner-modal {
+    position: fixed; inset: 0; z-index: 50;
+    background: rgba(9, 14, 26, 0.82);
+    backdrop-filter: blur(5px);
+    display: none; align-items: center; justify-content: center; padding: 16px;
+  }
+  .win-box {
+    width: 100%; max-width: 420px;
+    background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+    border: 3px solid #fbbf24; border-radius: 22px;
+    padding: 30px 24px; text-align: center;
+    box-shadow: 0 0 60px rgba(251, 191, 36, 0.45);
+    animation: winPop 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  }
+  @keyframes winPop {
+    from { transform: scale(0.5) rotate(-4deg); opacity: 0; }
+    to { transform: scale(1) rotate(0deg); opacity: 1; }
+  }
+  .trophy { font-size: 64px; margin-bottom: 8px; animation: bounce 1.2s infinite; }
+  @keyframes bounce {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-10px); }
+  }
+  .win-title {
+    font-size: 38px; font-weight: 900; letter-spacing: 6px; color: #fbbf24;
+    text-shadow: 0 0 20px rgba(251, 191, 36, 0.7);
+  }
+  .win-names {
+    font-size: 24px; font-weight: 900; color: #ffffff;
+    margin: 12px 0 6px;
+  }
+  .win-sub { font-size: 14px; color: #94a3b8; margin-bottom: 14px; }
+  #winner-scoreboard {
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid #334155;
+    border-radius: 12px;
+    padding: 10px 12px;
+    margin-bottom: 18px;
+    text-align: left;
+  }
+  #winner-scoreboard h5 {
+    font-size: 11px; letter-spacing: 1px; color: #fbbf24;
+    text-align: center; margin-bottom: 6px;
+  }
+  .wsb-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 4px 2px; font-size: 13px; font-weight: 700;
+    border-bottom: 1px solid rgba(51, 65, 85, 0.5);
+  }
+  .wsb-row:last-child { border-bottom: none; }
+</style>
+</head>
+<body>
+
+<!-- LOBBY -->
+<div id="lobby">
+  <div class="card">
+    <h1>BINGO</h1>
+    <p class="sub">5&times;5 &amp; 6&times;6 Offline Wi-Fi / Hotspot LAN Multiplayer</p>
+    <input id="player-name" type="text" maxlength="16" placeholder="Enter Your Name..." value="Player" />
+    <div class="colors" id="color-picker">
+      <div class="swatch active" data-color="#38bdf8" style="background:#38bdf8"></div>
+      <div class="swatch" data-color="#22c55e" style="background:#22c55e"></div>
+      <div class="swatch" data-color="#f97316" style="background:#f97316"></div>
+      <div class="swatch" data-color="#e879f9" style="background:#e879f9"></div>
+      <div class="swatch" data-color="#facc15" style="background:#facc15"></div>
+      <div class="swatch" data-color="#ef4444" style="background:#ef4444"></div>
+    </div>
+    <button class="btn-primary" id="join-btn">JOIN BINGO ROOM</button>
+  </div>
+</div>
+
+<!-- GAME SCREEN -->
+<div id="game-wrap">
+  <div class="bingo-letters" id="bingo-letters">
+    <div class="b-letter" data-idx="0">B</div>
+    <div class="b-letter" data-idx="1">I</div>
+    <div class="b-letter" data-idx="2">N</div>
+    <div class="b-letter" data-idx="3">G</div>
+    <div class="b-letter" data-idx="4">O</div>
+  </div>
+
+  <div id="players-bar"></div>
+
+  <div id="scoreboard-panel">
+    <div class="sb-header">
+      <span>SCOREBOARD</span>
+      <span id="round-label">ROUND 1</span>
+    </div>
+    <div class="sb-list" id="scoreboard-list"></div>
+  </div>
+
+  <div id="status-banner">
+    <span id="status-text">Fill your grid using the numbers below!</span>
+    <span id="last-called-badge"></span>
+  </div>
+
+  <div id="grid-wrap">
+    <div id="bingo-grid"></div>
+    <svg id="line-overlay" aria-hidden="true"></svg>
+  </div>
+
+  <!-- SETUP PANEL: NUMBER TRAY + MODE TOGGLE -->
+  <div id="setup-panel">
+    <div class="mode-toggle" id="mode-toggle">
+      <button type="button" class="mode-btn active" data-size="5">5&times;5 Classic (1&ndash;25)</button>
+      <button type="button" class="mode-btn" data-size="6">6&times;6 Extended (1&ndash;36)</button>
+    </div>
+    <div class="pool-header">
+      <span>Tap a number below, then tap a grid cell (or tap cells directly):</span>
+      <span id="placed-count">0 / 25</span>
+    </div>
+    <div id="number-pool"></div>
+    <div class="setup-actions">
+      <button class="btn-sec" id="btn-autofill">AUTO FILL</button>
+      <button class="btn-sec" id="btn-clear">CLEAR</button>
+      <button class="btn-ready" id="btn-ready" disabled>READY</button>
+    </div>
+  </div>
+
+  <!-- CALLED NUMBERS HISTORY -->
+  <div id="history-panel">
+    <h4>CALLED NUMBERS</h4>
+    <div id="called-chips"></div>
+  </div>
+</div>
+
+<!-- EVERYONE READY BANNER -->
+<div id="all-ready-toast">
+  <h2>EVERYONE IS READY!</h2>
+  <p>Match Started &mdash; Good Luck!</p>
+</div>
+
+<!-- WINNER CELEBRATION -->
+<canvas id="confetti-canvas"></canvas>
+<div id="winner-modal">
+  <div class="win-box">
+    <div class="trophy">&#127942;</div>
+    <div class="win-title">BINGO!</div>
+    <div class="win-names" id="winner-names"></div>
+    <div class="win-sub" id="winner-sub">Completed all 5 lines (B-I-N-G-O)!</div>
+    <div id="winner-scoreboard"></div>
+    <button class="btn-primary" id="btn-new-round">PLAY NEW ROUND</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  let ws = null;
+  let myId = null;
+  let selectedColor = "#38bdf8";
+
+  // Local setup board (N*N slots, null or 1..N*N)
+  let gridSize = 5;
+  let myBoard = Array(25).fill(null);
+  let selectedNum = 1;
+  let myReady = false;
+  let prevBingoCount = 0;
+  let prevPhase = "setup";
+  let prevTurnId = null;
+  let prevLineKeys = new Set();
+  let lastState = null;
+  let toastTimer = null;
+
+  function totalCells() { return gridSize * gridSize; }
+  function getHeaderLetters(size) {
+    return size === 6 ? ["B", "I", "N", "G", "O", "!"] : ["B", "I", "N", "G", "O"];
+  }
+  function vibrate(pattern) {
+    try {
+      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+        navigator.vibrate(pattern);
+      }
+    } catch (e) {}
+  }
+
+  // --- SOUND EFFECTS (Web Audio API) ---
+  let audioCtx = null;
+  function initAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+  }
+  function playTone(freq, dur = 0.1, type = "sine", vol = 0.12, delay = 0) {
+    if (!audioCtx) return;
+    try {
+      const t = audioCtx.currentTime + delay;
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      osc.connect(g); g.connect(audioCtx.destination);
+      osc.start(t); osc.stop(t + dur);
+    } catch (e) {}
+  }
+  function playLineChime() {
+    playTone(523.25, 0.14, "triangle", 0.16, 0);
+    playTone(659.25, 0.14, "triangle", 0.16, 0.09);
+    playTone(783.99, 0.22, "triangle", 0.18, 0.18);
+  }
+  function playWinFanfare() {
+    [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5].forEach((f, i) => {
+      playTone(f, i === 5 ? 0.45 : 0.14, "triangle", 0.2, i * 0.12);
+    });
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, m => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[m]));
+  }
+
+  // --- COLOR PICKER ---
+  document.querySelectorAll(".swatch").forEach(el => {
+    el.addEventListener("click", () => {
+      document.querySelectorAll(".swatch").forEach(s => s.classList.remove("active"));
+      el.classList.add("active");
+      selectedColor = el.dataset.color;
+    });
+  });
+
+  // --- SETUP HELPERS ---
+  function pickNextAvailableNumber() {
+    const used = new Set(myBoard.filter(v => v !== null));
+    const maxN = totalCells();
+    for (let n = 1; n <= maxN; n++) {
+      if (!used.has(n)) { selectedNum = n; return; }
+    }
+    selectedNum = null;
+  }
+
+  function resetLocalBoard() {
+    myBoard = Array(totalCells()).fill(null);
+    selectedNum = 1;
+    myReady = false;
+    prevBingoCount = 0;
+    prevTurnId = null;
+    prevLineKeys = new Set();
+    clearLineSlashes();
+  }
+
+  function clearLineSlashes() {
+    const svg = document.getElementById("line-overlay");
+    if (svg) svg.innerHTML = "";
+  }
+
+  function renderLineSlashes(lines, animateKeys) {
+    const wrap = document.getElementById("grid-wrap");
+    const grid = document.getElementById("bingo-grid");
+    const svg = document.getElementById("line-overlay");
+    if (!wrap || !grid || !svg) return;
+    if (!lines || !lines.length) {
+      svg.innerHTML = "";
+      return;
+    }
+
+    const wrapRect = wrap.getBoundingClientRect();
+    if (!wrapRect.width || !wrapRect.height) return;
+    svg.setAttribute("viewBox", `0 0 ${wrapRect.width} ${wrapRect.height}`);
+    const cells = grid.children;
+    const strokeW = gridSize === 6 ? 6 : 8;
+    const glowW = gridSize === 6 ? 14 : 18;
+    const ns = "http://www.w3.org/2000/svg";
+    svg.innerHTML = "";
+
+    for (const line of lines) {
+      if (!line || line.length < 2) continue;
+      const firstCell = cells[line[0]];
+      const lastCell = cells[line[line.length - 1]];
+      if (!firstCell || !lastCell) continue;
+
+      const r1 = firstCell.getBoundingClientRect();
+      const r2 = lastCell.getBoundingClientRect();
+      const x1 = r1.left - wrapRect.left + r1.width / 2;
+      const y1 = r1.top - wrapRect.top + r1.height / 2;
+      const x2 = r2.left - wrapRect.left + r2.width / 2;
+      const y2 = r2.top - wrapRect.top + r2.height / 2;
+
+      const key = line.join(",");
+      const shouldAnim = animateKeys && animateKeys.has(key);
+
+      const glow = document.createElementNS(ns, "line");
+      glow.setAttribute("x1", x1);
+      glow.setAttribute("y1", y1);
+      glow.setAttribute("x2", x2);
+      glow.setAttribute("y2", y2);
+      glow.setAttribute("stroke-width", glowW);
+      glow.setAttribute("class", shouldAnim ? "slash-glow slash-anim" : "slash-glow");
+      svg.appendChild(glow);
+
+      const core = document.createElementNS(ns, "line");
+      core.setAttribute("x1", x1);
+      core.setAttribute("y1", y1);
+      core.setAttribute("x2", x2);
+      core.setAttribute("y2", y2);
+      core.setAttribute("stroke-width", strokeW);
+      core.setAttribute("class", shouldAnim ? "slash-core slash-anim" : "slash-core");
+      svg.appendChild(core);
+    }
+  }
+
+  function renderNumberPool() {
+    const pool = document.getElementById("number-pool");
+    const maxN = totalCells();
+    const used = new Set(myBoard.filter(v => v !== null));
+    document.getElementById("placed-count").textContent = `${used.size} / ${maxN}`;
+    pool.classList.toggle("pool-6", gridSize === 6);
+
+    document.querySelectorAll(".mode-btn").forEach(btn => {
+      btn.classList.toggle("active", Number(btn.dataset.size) === gridSize);
+    });
+
+    pool.innerHTML = "";
+    for (let n = 1; n <= maxN; n++) {
+      const btn = document.createElement("button");
+      btn.className = "pool-num";
+      btn.textContent = n;
+      if (used.has(n)) {
+        btn.classList.add("used");
+      } else if (selectedNum === n) {
+        btn.classList.add("selected");
+      }
+      btn.addEventListener("click", () => {
+        if (myReady || used.has(n)) return;
+        initAudio();
+        selectedNum = n;
+        playTone(440, 0.05, "sine", 0.06);
+        renderNumberPool();
+      });
+      pool.appendChild(btn);
+    }
+
+    const readyBtn = document.getElementById("btn-ready");
+    readyBtn.disabled = used.size < maxN;
+    readyBtn.textContent = myReady ? "CANCEL READY" : "READY";
+    readyBtn.classList.toggle("is-ready", myReady);
+    document.getElementById("btn-autofill").disabled = myReady;
+    document.getElementById("btn-clear").disabled = myReady;
+  }
+
+  function renderGrid() {
+    const grid = document.getElementById("bingo-grid");
+    const maxN = totalCells();
+    const phase = lastState ? lastState.phase : "setup";
+    const calledSet = new Set(lastState ? lastState.called_numbers : []);
+    const lastNum = lastState && lastState.last_called ? lastState.last_called.number : null;
+    const isMyTurn = phase === "playing" && lastState.current_turn_id === myId;
+
+    grid.classList.toggle("grid-6", gridSize === 6);
+
+    const lineCellSet = new Set();
+    const completedLines = (lastState && lastState.my_completed_lines) ? lastState.my_completed_lines : [];
+    for (const line of completedLines) {
+      for (const idx of line) lineCellSet.add(idx);
+    }
+
+    grid.innerHTML = "";
+    for (let i = 0; i < maxN; i++) {
+      const val = myBoard[i];
+      const cell = document.createElement("div");
+      cell.className = "cell";
+
+      if (phase === "setup") {
+        if (val === null) {
+          cell.classList.add("empty");
+          cell.textContent = "+";
+        } else {
+          cell.classList.add("filled-setup");
+          cell.textContent = val;
+        }
+        cell.addEventListener("click", () => {
+          if (myReady) return;
+          initAudio();
+          if (myBoard[i] !== null) {
+            selectedNum = myBoard[i];
+            myBoard[i] = null;
+            playTone(300, 0.06, "sine", 0.07);
+          } else if (selectedNum !== null) {
+            myBoard[i] = selectedNum;
+            playTone(540, 0.06, "triangle", 0.08);
+            pickNextAvailableNumber();
+          }
+          renderGrid();
+          renderNumberPool();
+        });
+      } else {
+        cell.textContent = val !== null ? val : "";
+        const isMarked = val !== null && calledSet.has(val);
+        if (isMarked) {
+          cell.classList.add("marked");
+          if (lineCellSet.has(i)) cell.classList.add("in-line");
+          if (val === lastNum) cell.classList.add("just-called");
+        } else if (isMyTurn && val !== null) {
+          cell.classList.add("clickable");
+          cell.addEventListener("click", () => {
+            initAudio();
+            ws.send(JSON.stringify({ type: "pick_number", number: val }));
+          });
+        }
+      }
+      grid.appendChild(cell);
+    }
+
+    if (phase === "setup" || !completedLines.length) {
+      clearLineSlashes();
+    } else {
+      const currentKeys = new Set(completedLines.map(l => l.join(",")));
+      const newKeys = new Set([...currentKeys].filter(k => !prevLineKeys.has(k)));
+      prevLineKeys = currentKeys;
+      requestAnimationFrame(() => renderLineSlashes(completedLines, newKeys));
+    }
+  }
+
+  function renderBingoLetters(count) {
+    const letters = getHeaderLetters(gridSize);
+    const container = document.getElementById("bingo-letters");
+    container.style.gridTemplateColumns = `repeat(${letters.length}, 1fr)`;
+    container.classList.toggle("letters-6", gridSize === 6);
+    container.innerHTML = letters.map((ch, idx) =>
+      `<div class="b-letter ${idx < count ? "crossed" : ""}" data-idx="${idx}">${ch}</div>`
+    ).join("");
+  }
+
+  function renderScoreboard(players, roundNumber) {
+    const panel = document.getElementById("scoreboard-panel");
+    const list = document.getElementById("scoreboard-list");
+    const hasWins = players.some(p => (p.wins || 0) > 0);
+    document.getElementById("round-label").textContent = `ROUND ${roundNumber || 1}`;
+    if (!hasWins && (roundNumber || 1) <= 1) {
+      panel.style.display = "none";
+      return;
+    }
+    panel.style.display = "block";
+    const sorted = [...players].sort((a, b) => (b.wins || 0) - (a.wins || 0) || (b.streak || 0) - (a.streak || 0));
+    const topWins = sorted.length ? (sorted[0].wins || 0) : 0;
+    list.innerHTML = sorted.map(p => {
+      const isLeader = topWins > 0 && (p.wins || 0) === topWins;
+      const streakHtml = (p.streak || 0) >= 2 ? `<span class="sb-streak">${p.streak} streak</span>` : "";
+      return `<div class="sb-row ${isLeader ? "leader" : ""}">
+        <span class="p-dot" style="background:${escapeHtml(p.color)}"></span>
+        <span>${escapeHtml(p.name)}${p.id === myId ? " (You)" : ""}</span>
+        <span class="sb-wins">&#127942; ${p.wins || 0}</span>
+        ${streakHtml}
+      </div>`;
+    }).join("");
+  }
+
+  function showToast(title, subtitle) {
+    const toast = document.getElementById("all-ready-toast");
+    toast.querySelector("h2").textContent = title;
+    toast.querySelector("p").textContent = subtitle;
+    toast.classList.add("show");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove("show"), 2000);
+  }
+
+  function showAllReadyToast() {
+    showToast("EVERYONE IS READY!", `Match Started (${gridSize}×${gridSize}) — Good Luck!`);
+    playLineChime();
+    vibrate([40, 30, 40]);
+  }
+
+  // --- CONFETTI ANIMATION ---
+  let confettiAnimId = null;
+  function startConfetti() {
+    const canvas = document.getElementById("confetti-canvas");
+    canvas.style.display = "block";
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    const ctx = canvas.getContext("2d");
+    const colors = ["#fbbf24", "#ef4444", "#22c55e", "#38bdf8", "#e879f9", "#f97316"];
+    const pieces = Array.from({ length: 160 }, () => ({
+      x: Math.random() * canvas.width,
+      y: Math.random() * -canvas.height,
+      w: 7 + Math.random() * 7,
+      h: 10 + Math.random() * 10,
+      vx: (Math.random() - 0.5) * 3.5,
+      vy: 2.5 + Math.random() * 4.5,
+      rot: Math.random() * Math.PI * 2,
+      vrot: (Math.random() - 0.5) * 0.2,
+      col: colors[Math.floor(Math.random() * colors.length)],
+    }));
+
+    function loop() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (const p of pieces) {
+        p.x += p.vx; p.y += p.vy; p.rot += p.vrot;
+        if (p.y > canvas.height + 20) {
+          p.y = -20; p.x = Math.random() * canvas.width;
+        }
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = p.col;
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        ctx.restore();
+      }
+      confettiAnimId = requestAnimationFrame(loop);
+    }
+    if (confettiAnimId) cancelAnimationFrame(confettiAnimId);
+    loop();
+  }
+
+  function stopConfetti() {
+    if (confettiAnimId) cancelAnimationFrame(confettiAnimId);
+    confettiAnimId = null;
+    document.getElementById("confetti-canvas").style.display = "none";
+  }
+
+  // --- HANDLE SERVER STATE ---
+  function applyState(state) {
+    const incomingSize = state.grid_size || 5;
+    const sizeChanged = incomingSize !== gridSize;
+    gridSize = incomingSize;
+    lastState = state;
+
+    if (sizeChanged) {
+      resetLocalBoard();
+      if (state.phase === "setup") {
+        showToast(`${gridSize}×${gridSize} MODE`, `Fill numbers 1–${totalCells()} to start!`);
+        playTone(520, 0.09, "triangle", 0.1);
+      }
+    } else if (prevPhase !== "setup" && state.phase === "setup") {
+      resetLocalBoard();
+      stopConfetti();
+      document.getElementById("winner-modal").style.display = "none";
+    }
+
+    if (state.just_started || (prevPhase === "setup" && state.phase === "playing")) {
+      showAllReadyToast();
+    }
+
+    if (state.phase === "playing") {
+      if (state.last_called) {
+        if (state.my_bingo_count > prevBingoCount) {
+          playLineChime();
+          vibrate([60, 40, 80]);
+        } else {
+          playTone(620, 0.09, "sine", 0.11);
+        }
+      }
+      if (state.current_turn_id === myId && prevTurnId !== myId && !state.my_spectator) {
+        vibrate(45);
+      }
+      prevTurnId = state.current_turn_id;
+    } else {
+      prevTurnId = null;
+    }
+    prevBingoCount = state.my_bingo_count || 0;
+
+    renderBingoLetters(state.my_bingo_count || 0);
+    renderScoreboard(state.players, state.round_number);
+
+    const headerWord = getHeaderLetters(gridSize).join("");
+    const bar = document.getElementById("players-bar");
+    bar.innerHTML = state.players.map(p => {
+      const isTurn = state.phase === "playing" && p.id === state.current_turn_id;
+      const isMe = p.id === myId;
+      let tag = "";
+      if (p.spectator) {
+        tag = `<span class="p-tag">SPECTATING</span>`;
+      } else if (state.phase === "setup") {
+        tag = p.ready
+          ? `<span class="p-tag ready">&#10003; READY</span>`
+          : `<span class="p-tag">FILLING</span>`;
+      } else {
+        const letters = headerWord.slice(0, p.bingo_count) || "-";
+        tag = isTurn
+          ? `<span class="p-tag turn-badge">TURN &bull; ${letters}</span>`
+          : `<span class="p-tag">${letters}</span>`;
+      }
+      const winBadge = (p.wins || 0) > 0 ? `<span class="p-tag">&#127942; ${p.wins}</span>` : "";
+      return `<div class="p-pill ${isTurn ? "turn" : ""} ${state.phase === "setup" && p.ready ? "ready-ok" : ""}">
+        <span class="p-dot" style="background:${escapeHtml(p.color)}"></span>
+        <span>${escapeHtml(p.name)}${isMe ? " (You)" : ""}</span>
+        ${winBadge}
+        ${tag}
+      </div>`;
+    }).join("");
+
+    const banner = document.getElementById("status-banner");
+    const statusTxt = document.getElementById("status-text");
+    const lastBadge = document.getElementById("last-called-badge");
+    banner.classList.remove("my-turn");
+
+    if (state.phase === "setup") {
+      const active = state.players.filter(p => !p.spectator);
+      const readyCount = active.filter(p => p.ready).length;
+      if (active.length < 2) {
+        statusTxt.textContent = `Fill your ${gridSize}×${gridSize} grid below. Waiting for at least 2 players...`;
+      } else if (myReady) {
+        statusTxt.textContent = `You are READY! Waiting for others (${readyCount}/${active.length} Ready)...`;
+      } else {
+        statusTxt.textContent = `Fill numbers 1–${totalCells()} below and press READY (${readyCount}/${active.length} Ready)`;
+      }
+      lastBadge.style.display = "none";
+    } else if (state.phase === "playing") {
+      const turnPlayer = state.players.find(p => p.id === state.current_turn_id);
+      if (state.my_spectator) {
+        statusTxt.textContent = `Match in progress — ${turnPlayer ? turnPlayer.name : "Player"}'s turn`;
+      } else if (state.current_turn_id === myId) {
+        statusTxt.textContent = "YOUR TURN! Tap any unmarked number on your grid";
+        banner.classList.add("my-turn");
+      } else {
+        statusTxt.textContent = `Waiting for ${turnPlayer ? turnPlayer.name : "player"} to pick a number...`;
+      }
+
+      if (state.last_called) {
+        lastBadge.style.display = "inline-block";
+        lastBadge.textContent = `LAST: ${state.last_called.number} (${state.last_called.by_name})`;
+      } else {
+        lastBadge.style.display = "none";
+      }
+    } else if (state.phase === "finished") {
+      statusTxt.textContent = "MATCH FINISHED!";
+    }
+
+    document.getElementById("setup-panel").style.display =
+      (state.phase === "setup" && !state.my_spectator) ? "block" : "none";
+    document.getElementById("history-panel").style.display =
+      state.phase !== "setup" ? "block" : "none";
+
+    const chips = document.getElementById("called-chips");
+    const latest = state.called_numbers[state.called_numbers.length - 1];
+    chips.innerHTML = state.called_numbers.map(n =>
+      `<span class="c-chip ${n === latest ? "latest" : ""}">${n}</span>`
+    ).join("");
+
+    renderGrid();
+    if (state.phase === "setup") renderNumberPool();
+
+    if (state.phase === "finished" && prevPhase !== "finished") {
+      const names = (state.winners || []).map(w => w.name).join(" & ");
+      const letterLabel = getHeaderLetters(gridSize).join("-");
+      document.getElementById("winner-names").textContent =
+        (state.winners && state.winners.length > 1)
+          ? `${names} WON (TIE)!`
+          : `${names || "Winner"} WON!`;
+      document.getElementById("winner-sub").textContent =
+        `Round ${state.round_number || 1} — Completed all ${gridSize} lines (${letterLabel})!`;
+
+      const sorted = [...state.players].sort((a, b) => (b.wins || 0) - (a.wins || 0) || (b.streak || 0) - (a.streak || 0));
+      document.getElementById("winner-scoreboard").innerHTML =
+        `<h5>STANDINGS</h5>` + sorted.map(p =>
+          `<div class="wsb-row">
+            <span><span class="p-dot" style="display:inline-block;margin-right:6px;background:${escapeHtml(p.color)}"></span>${escapeHtml(p.name)}${p.id === myId ? " (You)" : ""}</span>
+            <span class="sb-wins">&#127942; ${p.wins || 0}${(p.streak || 0) >= 2 ? ` &bull; ${p.streak}🔥` : ""}</span>
+          </div>`
+        ).join("");
+
+      document.getElementById("winner-modal").style.display = "flex";
+      playWinFanfare();
+      vibrate([100, 50, 100, 50, 200]);
+      startConfetti();
+    }
+
+    prevPhase = state.phase;
+  }
+
+  // --- SETUP BUTTON EVENTS ---
+  document.querySelectorAll(".mode-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      initAudio();
+      const targetSize = Number(btn.dataset.size);
+      if (targetSize === gridSize || !ws || ws.readyState !== 1) return;
+      ws.send(JSON.stringify({ type: "set_grid_size", grid_size: targetSize }));
+    });
+  });
+
+  document.getElementById("btn-autofill").addEventListener("click", () => {
+    if (myReady) return;
+    initAudio();
+    const maxN = totalCells();
+    const used = new Set(myBoard.filter(v => v !== null));
+    const remaining = [];
+    for (let n = 1; n <= maxN; n++) if (!used.has(n)) remaining.push(n);
+
+    if (remaining.length === 0) {
+      myBoard = Array.from({ length: maxN }, (_, i) => i + 1);
+      for (let i = maxN - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [myBoard[i], myBoard[j]] = [myBoard[j], myBoard[i]];
+      }
+    } else {
+      for (let i = remaining.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [remaining[i], remaining[j]] = [remaining[j], remaining[i]];
+      }
+      let r = 0;
+      for (let i = 0; i < maxN; i++) {
+        if (myBoard[i] === null) myBoard[i] = remaining[r++];
+      }
+    }
+    selectedNum = null;
+    playTone(580, 0.08, "triangle", 0.1);
+    renderGrid();
+    renderNumberPool();
+  });
+
+  document.getElementById("btn-clear").addEventListener("click", () => {
+    if (myReady) return;
+    initAudio();
+    myBoard = Array(totalCells()).fill(null);
+    selectedNum = 1;
+    playTone(260, 0.08, "sine", 0.08);
+    renderGrid();
+    renderNumberPool();
+  });
+
+  window.addEventListener("resize", () => {
+    if (lastState && lastState.phase !== "setup" && lastState.my_completed_lines) {
+      renderLineSlashes(lastState.my_completed_lines, null);
+    }
+  });
+
+  document.getElementById("btn-ready").addEventListener("click", () => {
+    initAudio();
+    if (!ws || ws.readyState !== 1) return;
+    if (!myReady) {
+      if (myBoard.some(v => v === null)) return;
+      myReady = true;
+      ws.send(JSON.stringify({ type: "ready", board: myBoard }));
+      playTone(720, 0.12, "triangle", 0.12);
+    } else {
+      myReady = false;
+      ws.send(JSON.stringify({ type: "unready" }));
+    }
+    renderNumberPool();
+  });
+
+  document.getElementById("btn-new-round").addEventListener("click", () => {
+    if (ws && ws.readyState === 1) {
+      ws.send(JSON.stringify({ type: "new_round" }));
+    }
+  });
+
+  // --- WEBSOCKET CONNECTION ---
+  function connectAndJoin() {
+    if (ws && ws.readyState <= 1) return;
+    initAudio();
+    const name = document.getElementById("player-name").value.trim() || "Player";
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    ws = new WebSocket(`${proto}://${location.host}/ws`);
+
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ type: "join", name, color: selectedColor }));
+      document.getElementById("lobby").style.display = "none";
+      document.getElementById("game-wrap").style.display = "block";
+      renderGrid();
+      renderNumberPool();
+    };
+
+    ws.onmessage = e => {
+      const msg = JSON.parse(e.data);
+      if (msg.type === "init") {
+        myId = msg.id;
+      } else if (msg.type === "state") {
+        applyState(msg);
+      }
+    };
+
+    ws.onclose = () => {
+      alert("Disconnected from Bingo server. Refresh to reconnect.");
+      location.reload();
+    };
+  }
+
+  document.getElementById("join-btn").addEventListener("click", connectAndJoin);
+  document.getElementById("player-name").addEventListener("keydown", e => {
+    if (e.key === "Enter") connectAndJoin();
+  });
+})();
+</script>
+</body>
+</html>
